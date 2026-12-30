@@ -10,7 +10,6 @@ Sales teams, product managers, and agency strategists burn hours — sometimes d
 
 CompetitorGap AI replaces that entire workflow. Enter your company details, and our multi-agent AI pipeline delivers a board-ready competitive intelligence report covering feature gaps, pricing blind spots, market opportunities, and actionable quick wins — in under 3 minutes.
 
-**Live product:** [multiaiinsight.in](https://multiaiinsight.in)
 
 ---
 
