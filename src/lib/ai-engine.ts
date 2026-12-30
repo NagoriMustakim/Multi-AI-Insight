@@ -56,7 +56,7 @@ Be as specific as possible with data points, numbers, and direct quotes from rev
                     { role: 'user', content: userPrompt },
                 ],
                 temperature: 0.1,
-                max_tokens: 6000,
+                max_tokens: 16000,
             }),
         })
 
@@ -67,7 +67,12 @@ Be as specific as possible with data points, numbers, and direct quotes from rev
         }
 
         const data = await response.json()
-        return data.choices?.[0]?.message?.content || 'No research data returned.'
+        // sonar-deep-research puts its reasoning in <think> tags; keep only the findings
+        const findings: string = (data.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()
+        if (!findings) throw new Error('Perplexity returned no findings')
+        console.log('Perplexity finish_reason:', data.choices[0].finish_reason)
+        const sources: string[] = data.citations || []
+        return sources.length ? `${findings}\n\nSource URLs:\n${sources.join('\n')}` : findings
     } catch (error) {
         console.error('Perplexity research failed:', error)
         return `[Perplexity research unavailable — proceeding with Claude's own knowledge. Note: results may be less current.]
@@ -212,18 +217,25 @@ Generate a JSON object with this EXACT structure (no other keys or format):
 - Confidence score: 60-65 if research data was limited, 80-95 if data was rich
 - Output ONLY the JSON object. No markdown code fences. No explanation text.`
 
-    const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 8000,
-        thinking: {
-            type: 'enabled' as const,
-            budget_tokens: 5000,
-        },
+    // Streamed: thinking plus a full report can run past non-streaming HTTP timeouts
+    const response = await anthropic.messages.stream({
+        model: 'claude-sonnet-5-6',
+        max_tokens: 32000,
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'high' },
+        fallbacks: 'default',
         system: systemPrompt,
         messages: [
             { role: 'user', content: userPrompt },
         ],
-    } as any)
+    } as any, {
+        headers: { 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    }).finalMessage()
+
+    const stopReason = response.stop_reason as string
+    if (stopReason === 'refusal' || stopReason === 'max_tokens') {
+        throw new Error(`Claude stopped early: ${stopReason}`)
+    }
 
     // Extract text content from response
     let reportText = ''
